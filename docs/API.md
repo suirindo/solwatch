@@ -221,6 +221,60 @@ Convenience endpoint to block a token mint across all rules.
 
 ---
 
+### `GET /api/alerts`
+
+Returns the alert delivery audit log, newest delivery ID first. Include the
+Bearer token as described in [Authentication & Security](#1-authentication--security).
+
+| Query parameter | Description                                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `limit`         | Integer from 1 to 200. Defaults to 25 when omitted.                                                                 |
+| `wallet`        | Filter by a valid base58 Solana wallet address.                                                                     |
+| `status`        | Filter by `sent` or `failed`.                                                                                       |
+| `channel`       | Filter by an exact channel name, such as `telegram`, `discord`, or `webhook`. Maximum 32 characters after trimming. |
+| `beforeId`      | Fetch deliveries with IDs strictly lower than this positive integer. Omit it for the first page.                    |
+
+```sh
+curl -fsS -H "Authorization: Bearer <API_TOKEN>" \
+  'http://127.0.0.1:3000/api/alerts?limit=25&status=failed'
+```
+
+A `200` response has `alerts` and `nextCursor` (number or `null`). Each alert
+includes `id`, `walletAddress`, `signature`, `eventKind`, `summary`, `channel`,
+`status`, `errorMessage` and `deliveredAt`. Reuse the same filters and pass
+`nextCursor` as `beforeId` on the next request. A full page has a cursor even
+if the next page will be empty. Stop when `nextCursor` is `null`.
+
+Invalid query values return `400`. A missing or invalid required token
+returns `401`.
+
+### `POST /api/alerts/test`
+
+Creates a synthetic alert and dispatches it to configured notifiers. No
+on-chain transaction is sent. Use a local instance with a test notifier:
+configured notification channels may receive a real message.
+
+Send a JSON object with `Content-Type: application/json`. The
+`walletAddress` field is optional and must be a valid base58 Solana wallet
+address if present. To use the default test target, send `{}`, not an empty body.
+
+```sh
+curl -fsS -X POST \
+  -H "Authorization: Bearer <API_TOKEN>" \
+  -H 'Content-Type: application/json' -d '{}' \
+  'http://127.0.0.1:3000/api/alerts/test'
+```
+
+A `200` response has a `deliveryId` and `results`. Each result contains
+`channel`, `status` (`sent` or `failed`) and an optional `errorMessage`.
+Check individual results: HTTP success does not mean every delivery succeeded.
+
+Malformed JSON, an invalid wallet address, or extra fields return `400`.
+A missing or invalid required token returns `401`; a non-JSON content type
+returns `415`.
+
+---
+
 ## 5. Server-Sent Events (SSE) Stream
 
 ### `GET /api/events/stream`
